@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UTG Data Manager Pro</title>
+    <link rel="manifest" href="manifest.json">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        /* Theme Variables */
+        :root {
+            --bg-gradient: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            --glass-bg: rgba(255, 255, 255, 0.03);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --text-main: white;
+            --text-muted: #94a3b8;
+            --input-bg: rgba(255, 255, 255, 0.05);
+        }
+
+        .light-mode {
+            --bg-gradient: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+            --glass-bg: rgba(255, 255, 255, 0.8);
+            --glass-border: rgba(0, 0, 0, 0.1);
+            --text-main: #1e293b;
+            --text-muted: #64748b;
+            --input-bg: rgba(0, 0, 0, 0.05);
+        }
+
+        body { 
+            background: var(--bg-gradient); 
+            min-height: 100vh; 
+            color: var(--text-main); 
+            font-family: 'Inter', sans-serif; 
+            transition: all 0.3s ease;
+        }
+        .glass-card { 
+            background: var(--glass-bg); 
+            backdrop-filter: blur(12px); 
+            border: 1px solid var(--glass-border); 
+        }
+        input { 
+            background: var(--input-bg) !important; 
+            border: 1px solid var(--glass-border) !important; 
+            color: var(--text-main) !important; 
+        }
+        .text-slate-400, .text-slate-500 { color: var(--text-muted); }
+    </style>
+</head>
+<body class="p-6">
+
+    <div class="max-w-5xl mx-auto">
+        <header class="mb-10 flex flex-wrap justify-between items-center gap-4">
+            <div>
+                <h1 class="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-500 to-emerald-500">UTG Data Manager</h1>
+                <div class="flex items-center gap-4 mt-1">
+                    <div class="flex items-center gap-2">
+                        <span id="sync-status-dot" class="h-2 w-2 rounded-full bg-slate-500"></span>
+                        <p id="last-sync-display" class="text-xs font-medium italic">Last Synced: Never</p>
+                    </div>
+                    <div class="bg-blue-500/10 px-2 py-0.5 rounded-full border border-blue-500/20">
+                        <p id="row-count-display" class="text-[10px] font-bold text-blue-500 uppercase tracking-wider">Total: 0 Rows</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="flex gap-2 flex-wrap items-center">
+                <button onclick="toggleTheme()" class="p-2 rounded-full glass-card hover:bg-white/10 transition-all mr-2" title="Toggle Light/Dark">
+                    <span id="theme-icon">🌙</span>
+                </button>
+                
+                <button onclick="clearAllData()" class="bg-red-500/20 hover:bg-red-500 text-red-500 hover:text-white text-xs font-bold py-2 px-3 rounded-lg border border-red-500/50 transition-all">Clear</button>
+                <button onclick="downloadCSV()" class="bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold py-2 px-3 rounded-lg transition-all">CSV</button>
+                <button onclick="exportToPDF()" class="bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold py-2 px-3 rounded-lg transition-all">PDF</button>
+                <button onclick="syncData()" class="bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold py-2 px-4 rounded-lg flex items-center gap-2 transition-all">☁️ Sync</button>
+            </div>
+        </header>
+
+        <section class="glass-card p-6 rounded-2xl mb-8">
+            <form id="entry-form" class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+                <input type="hidden" id="edit-index" value="">
+                <div>
+                    <label class="block text-[10px] font-bold opacity-60 uppercase mb-2">No.</label>
+                    <input type="number" id="input-no" required class="w-full p-3 rounded-lg" placeholder="ID">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold opacity-60 uppercase mb-2">Address</label>
+                    <input type="text" id="input-address" required class="w-full p-3 rounded-lg" placeholder="Location">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold opacity-60 uppercase mb-2">Description</label>
+                    <input type="text" id="input-desc" required class="w-full p-3 rounded-lg" placeholder="Details">
+                </div>
+                <button type="submit" id="submit-btn" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 px-6 rounded-lg transition-all">+ Add Entry</button>
+            </form>
+        </section>
+
+        <div class="mb-4 relative">
+            <input type="text" id="search-input" onkeyup="filterTable()" placeholder="🔍 Search records..." class="w-full p-4 rounded-xl glass-card pl-12 focus:ring-2 focus:ring-blue-500 transition-all">
+        </div>
+
+        <div class="glass-card rounded-2xl overflow-hidden shadow-2xl">
+            <table class="w-full text-left" id="data-table">
+                <thead class="bg-black/5 border-b border-white/10 font-bold text-blue-500 uppercase text-xs">
+                    <tr>
+                        <th class="p-4">No</th>
+                        <th class="p-4">Address</th>
+                        <th class="p-4">Description</th>
+                        <th class="p-4 text-center">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="table-body" class="divide-y divide-black/5"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        const storageKey = "my_csv_file";
+        const syncTimeKey = "last_sync_time";
+        const themeKey = "pwa_theme";
+        const googleAppUrl = "https://script.google.com/macros/s/AKfycbwuNlZRmrjMaQXPS4EEVFn_PZA6HehEiv-fdDAwawrO9Uq-NwAhzetCuR36JBtpOwCs/exec";
+
+        window.onload = () => { 
+            renderTable(); 
+            updateSyncDisplay();
+            // Load saved theme
+            if (localStorage.getItem(themeKey) === 'light') toggleTheme(true);
+        };
+
+        // --- THEME TOGGLE ---
+        function toggleTheme(loadOnly = false) {
+            const body = document.body;
+            const icon = document.getElementById('theme-icon');
+            
+            if (!loadOnly) {
+                body.classList.toggle('light-mode');
+            } else {
+                body.classList.add('light-mode');
+            }
+
+            const isLight = body.classList.contains('light-mode');
+            icon.innerText = isLight ? '☀️' : '🌙';
+            localStorage.setItem(themeKey, isLight ? 'light' : 'dark');
+        }
+
+        // --- PDF EXPORT ---
+        function exportToPDF() {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+            doc.text("UTG Office Data Report", 14, 15);
+            doc.autoTable({
+                html: '#data-table', startY: 25,
+                columns: [{header:'No',dataKey:'no'},{header:'Address',dataKey:'address'},{header:'Description',dataKey:'description'}],
+                didParseCell: (data) => { if(data.column.index === 3) data.cell.text = ''; }
+            });
+            doc.save('UTG_Report.pdf');
+        }
+
+        // --- FILTER & RENDER ---
+        function filterTable() {
+            const filter = document.getElementById("search-input").value.toLowerCase();
+            const rows = document.getElementById("table-body").getElementsByTagName("tr");
+            let count = 0;
+            for (let i = 0; i < rows.length; i++) {
+                if (rows[i].textContent.toLowerCase().includes(filter)) {
+                    rows[i].style.display = ""; count++;
+                } else { rows[i].style.display = "none"; }
+            }
+            document.getElementById('row-count-display').innerText = `Total: ${count} Rows`;
+        }
+
+        function updateSyncDisplay(isSyncing = false) {
+            const lastTime = localStorage.getItem(syncTimeKey);
+            const dot = document.getElementById('sync-status-dot');
+            const display = document.getElementById('last-sync-display');
+            if (isSyncing) { dot.className = "h-2 w-2 rounded-full bg-yellow-400 animate-pulse"; display.innerText = "Syncing..."; }
+            else if (lastTime) { dot.className = "h-2 w-2 rounded-full bg-emerald-500"; display.innerText = `Last Synced: ${lastTime}`; }
+        }
+
+        document.getElementById('entry-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const no = document.getElementById('input-no').value, addr = document.getElementById('input-address').value, desc = document.getElementById('input-desc').value, editIdx = document.getElementById('edit-index').value;
+            let csvData = localStorage.getItem(storageKey) || "no,address,description";
+            let rows = csvData.split('\n').filter(r => r.trim() !== '');
+            if (editIdx !== "") { rows[parseInt(editIdx) + 1] = `${no},${addr},${desc}`; document.getElementById('edit-index').value = ""; document.getElementById('submit-btn').innerText = "+ Add Entry"; }
+            else { rows.push(`${no},${addr},${desc}`); }
+            localStorage.setItem(storageKey, rows.join('\n'));
+            e.target.reset(); renderTable(); await syncData(true);
+        });
+
+        function renderTable() {
+            const csvData = localStorage.getItem(storageKey);
+            const tbody = document.getElementById('table-body');
+            if (!csvData || csvData.trim() === "no,address,description") {
+                tbody.innerHTML = `<tr><td colspan="4" class="p-10 text-center opacity-50 italic">No records found.</td></tr>`;
+                document.getElementById('row-count-display').innerText = "Total: 0 Rows"; return;
+            }
+            const rows = csvData.split('\n').filter(r => r.trim() !== '');
+            tbody.innerHTML = rows.slice(1).map((row, index) => {
+                const [no, addr, desc] = row.split(',');
+                return `<tr class="hover:bg-black/5 transition-colors">
+                    <td class="p-4 font-mono font-bold text-blue-500">${no}</td>
+                    <td class="p-4">${addr}</td>
+                    <td class="p-4 opacity-70 italic text-sm">${desc}</td>
+                    <td class="p-4 text-center flex justify-center gap-4">
+                        <button onclick="editRow(${index})" class="text-blue-500 font-bold text-[10px] uppercase">Edit</button>
+                        <button onclick="deleteRow(${index})" class="text-red-500 font-bold text-[10px] uppercase">Delete</button>
+                    </td></tr>`;
+            }).join('');
+            filterTable();
+        }
+
+        function editRow(index) {
+            const rows = localStorage.getItem(storageKey).split('\n').filter(r => r.trim() !== '');
+            const data = rows[index + 1].split(',');
+            document.getElementById('input-no').value = data[0];
+            document.getElementById('input-address').value = data[1];
+            document.getElementById('input-desc').value = data[2];
+            document.getElementById('edit-index').value = index;
+            document.getElementById('submit-btn').innerText = "💾 Save";
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        async function deleteRow(index) {
+            if (confirm("Delete row?")) {
+                let rows = localStorage.getItem(storageKey).split('\n').filter(r => r.trim() !== '');
+                rows.splice(index + 1, 1);
+                localStorage.setItem(storageKey, rows.join('\n'));
+                renderTable(); await syncData(true);
+            }
+        }
+
+        async function syncData(isAuto = false) {
+            const data = localStorage.getItem(storageKey);
+            if (!data || data.trim() === "no,address,description") return;
+            updateSyncDisplay(true);
+            try {
+                await fetch(googleAppUrl, { method: 'POST', mode: 'no-cors', body: JSON.stringify({ csv: data }) });
+                const now = new Date().toLocaleString();
+                localStorage.setItem(syncTimeKey, now);
+                updateSyncDisplay();
+            } catch (e) { document.getElementById('sync-status-dot').className = "h-2 w-2 rounded-full bg-red-500"; }
+        }
+
+        function downloadCSV() {
+            const data = localStorage.getItem(storageKey);
+            if (!data) return;
+            const blob = new Blob([data], { type: 'text/csv' });
+            const a = document.createElement('a');
+            a.href = window.URL.createObjectURL(blob); a.download = 'utg_data.csv'; a.click();
+        }
+
+        function clearAllData() {
+            if (confirm("Clear everything?")) {
+                localStorage.removeItem(storageKey); localStorage.removeItem(syncTimeKey);
+                renderTable();
+            }
+        }
+    </script>
+</body>
+</html>
